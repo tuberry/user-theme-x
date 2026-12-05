@@ -30,7 +30,7 @@ class ThemeLabel extends UI.Sign {
     }
 
     constructor(color, icon) {
-        super(icon ?? 'object-select-symbolic', !icon, {useMarkup: true})[$$]
+        super(icon ?? 'object-select-symbolic', !icon, {}, {useMarkup: true})[$$]
             .insert_child_after(color && [[this.$color = new Gtk.Image(), icon ? this.$icon : null]]);
     }
 
@@ -46,9 +46,9 @@ class Sheet extends UI.File {
         T.enrol(this);
     }
 
-    constructor(icon, tooltipText) {
-        super({filter: {mimeTypes: ['text/css']}, open: true}, {tooltipText}, icon)[$]
-            .set({setup: (icon_, text) => { this.$icon = icon_; super.setup(null, text); }});
+    constructor(field, icon, tooltipText, _pot) {
+        super(field, {filter: {mimeTypes: ['text/css']}, open: true}, {tooltipText}, icon)[$]
+            .set({setup: ($icon, text) => { this.$icon = $icon; super.setup(null, text); }});
         this.$btn.child.$label.set({maxWidthChars: 10, ellipsize: Pango.EllipsizeMode.MIDDLE});
     }
 
@@ -62,10 +62,10 @@ class ThemeDrop extends Gtk.DropDown {
         UI.enrol(this, '');
     }
 
-    constructor(data, icon, tip, po) {
-        super({valign: Gtk.Align.CENTER, tooltipText: tip});
-        let [strv, tran] = Array.isArray(data) ? [data, x => T.upcase(x, T.id)] : [Object.keys(data), x => po ? _G(data[x], po) : data[x]];
-        UI.once(() => this.$buildWidgets(strv, data === Color, (x, {string: y}) => x.setup(y === this[UI.dflt], y, s => T.esc(tran(s))), icon), this);
+    constructor(field, data, icon, tip, pot) {
+        super({valign: Gtk.Align.CENTER, tooltipText: tip})[UI.ship](field);
+        let [strv, tran] = Array.isArray(data) ? [data, x => T.upcase(x, T.id)] : [Object.keys(data), x => pot ? _G(data[x], pot) : data[x]];
+        UI.once(() => this.$buildWidgets(strv, data === Color, (x, {string: y}) => x.setup(y === this[UI.ship], y, s => T.esc(tran(s))), icon), this);
     }
 
     $buildWidgets(strv, color, setup, icon) {
@@ -83,7 +83,7 @@ class ThemeDrop extends Gtk.DropDown {
             ]))[$].set_factory(new Gtk.SignalListItemFactory()[$$].connect([
                 ['setup', (_f, x) => x.set_child(new ThemeLabel(color, icon))],
                 ['bind', (_f, {child, item}) => setup(child, item)],
-            ]))[$].bind_property_full(UI.getv, this, 'selected', T.BIND, (_b, v) => {
+            ]))[$].bind_property_full(UI.slot, this, 'selected', T.BIND, (_b, v) => {
                 let ret = this.model.get_n_items();
                 do ret--; while(ret > -1 && v !== this.model.get_item(ret).string);
                 return [ret !== -1, ret];
@@ -109,7 +109,7 @@ class Wallpaper extends UI.Box {
             area = new UI.Canvas({widthRequest: width, heightRequest: height})[$]
                 .connect('snapshot', (...xs) => this.$draw(...xs))[$].add_controller(new Gtk.GestureClick()[$]
                 .connect('pressed', (c_, n_, x, y) => this.$onClick(x * area.get_height() > y * area.get_width() ? DARK : LIGHT)));
-        this[$].set({$tip: tip, $resetv: () => uris.forEach(([, k]) => gset.reset(k))})[$$]
+        this[$].set({$tip: tip, $reset: () => uris.forEach(([, k]) => gset.reset(k))})[$$]
             .append(uris.map(([key, field]) => {
                 gset.bind(field, this, key, Gio.SettingsBindFlags.DEFAULT);
                 this.connect(`notify::${key}`, () => area.queue_draw());
@@ -149,24 +149,29 @@ class UserThemeXPrefs extends UI.Page {
         T.enrol(this);
     }
 
-    async $buildWidgets(gset) {
-        let tip = {[LIGHT]: _('Day'), [DARK]: _('Night')},
-            {gtk, shell, icon, cursor} = await Theme.getAllThemes(),
-            paper = new Wallpaper(tip), theme = [],
-            group = (head, desc, reset) => [[head, desc], new Gtk.Button({iconName: 'view-refresh-symbolic', tooltipText: _G('Reset'), hasFrame: false})[$]
-                .connect('clicked', () => this.$confirm(reset, _('Reset all “%s” settings to default?').format(head)))];
-        this.$tie([
-            [K.SHEET,  Sheet,  [_('_Stylesheet')]],
-            [K.STYLE,  Style,  [_('S_tyle')], 'libadwaita'],
-            [K.ICON,   icon,   [_('_Icon')]],
-            [K.CURSOR, cursor, [_('_Cursor')]],
-            [K.GTK,    gtk,    [_('_Legacy app')]],
-            [K.SHELL,  shell,  [_('S_hell'), _('Conflict with <a href="%s">User Themes</a> extension').format('https://extensions.gnome.org/extension/19/user-themes/')]],
-            [K.COLOR,  Color,  [_('_Accent color')], 'libadwaita'],
-        ].flatMap(([key, meta, title, po]) => ['', LIGHT, DARK].map(x => [`${x}${key}`, x ? typeof meta === 'function' ? new meta(Icon[x], tip[x])
-            : new ThemeDrop(meta, Icon[x], tip[x], po) : new UI.Check()])[$_](ws => theme.push(ws.map(w => w[1])[$].splice(1, 0, title)))).sort(([a], [b]) => b.length - a.length));
-        this.$add([group(_('Theme'), _('Switch according to the inactive/active status of enabled Night Light'), () => Object.keys(this[T.hub]).forEach(x => gset.reset(x))), theme],
-            [group(_('Wallpaper'), _('Switch according to the Default/Dark Style of system Appearance'), () => paper.$resetv()), [paper]]);
+    $buildWidgets() {
+        Theme.getAllThemes().then(({gtk, shell, icon, cursor}) => {
+            let tip = {[LIGHT]: _('Day'), [DARK]: _('Night')},
+                group = (head, desc, reset) => [[head, desc], new Gtk.Button({tooltipText: _G('Reset'), hasFrame: false, iconName: 'view-refresh-symbolic'})[$]
+                    .connect('clicked', () => this.$confirm(reset, _('Reset all “%s” settings to default?').format(head)))],
+                theme = [
+                    [K.SHEET,  Sheet,  [_('_Stylesheet')]],
+                    [K.STYLE,  Style,  [_('S_tyle')], 'libadwaita'],
+                    [K.ICON,   icon,   [_('_Icon')]],
+                    [K.CURSOR, cursor, [_('_Cursor')]],
+                    [K.GTK,    gtk,    [_('_Legacy app')]],
+                    [K.SHELL,  shell,  [_('S_hell'), _('Conflict with <a href="%s">User Themes</a> extension')
+                        .format('https://extensions.gnome.org/extension/19/user-themes/')]],
+                    [K.COLOR,  Color,  [_('_Accent color')], 'libadwaita'],
+                ].map(([key, meta, title, po]) => [new UI.Check(key), title, ...[LIGHT, DARK].map(x => typeof meta === 'function'
+                    ? new meta(x + key, Icon[x], tip[x]) : new ThemeDrop(x + key, meta, Icon[x], tip[x], po))]),
+                paper = new Wallpaper(tip);
+            this.$add([
+                [group(_('Theme'), _('Switch according to the inactive/active status of enabled Night Light'),
+                    () => Object.keys(this[T.hub]).sort(([a, b]) => b.length - a.length).forEach(x => this.$set.reset(x))), theme],
+                [group(_('Wallpaper'), _('Switch according to the Default/Dark Style of system Appearance'), () => paper.$reset()), [paper]],
+            ]);
+        });
     }
 
     async $confirm(callback, heading) {
