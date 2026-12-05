@@ -38,8 +38,8 @@ class UserThemeX extends F.Mortal {
         let theme = new F.Source(() => this.$genThemeSyncer(), this.theme),
             shell = new F.Source(() => this.$genShellSyncer(), this[K.SHELL]),
             sheet = new F.Source(() => this.$genSheetSyncer(), this[K.SHEET]),
-            light = new F.Source.Proxy('org.gnome.SettingsDaemon.Color', '/org/gnome/SettingsDaemon/Color', x => this.$onLightOn(x),
-                ['g-properties-changed', (x, p) => { if(p.lookup_value('NightLightActive', null)) this.$onLightOn(x); }]);
+            light = new F.Source.Proxy('org.gnome.SettingsDaemon.Color', '/org/gnome/SettingsDaemon/Color', 'org.gnome.SettingsDaemon.Color',
+                x => this.$onLightOn(x), ['g-properties-changed', (x, p) => { if(p.lookup_value('NightLightActive', null)) this.$onLightOn(x); }]);
         this.$src = F.Source.tie(this, {theme, shell, sheet}, light);
     }
 
@@ -78,10 +78,10 @@ class UserThemeX extends F.Mortal {
                 } catch {
                     Object.values(ret.$src).forEach(x => x.dispel());
                 }
-            }, x => x && F.theme().get_theme().unload_stylesheet(x)),
-            delay = new F.Source.Timer(x => [() => load.summon(load.hub, x), 100]), // debounce
-            theme = new F.Source(x => new F.Source.Handler(x, 'custom-stylesheets-changed', () => delay.revive())),
-            watch = new F.Source(x => new F.Source.Monitor(x, (...xs) => delay[$$].revive(xs[3] === Gio.FileMonitorEvent.CHANGES_DONE_HINT && [[false]]), true));
+            }, x => x && F.theme().get_theme().unload_stylesheet(x), false),
+            delay = new F.Source(x => new F.Source.Timer(() => load.summon(load.hub, x), 100), false), // debounce
+            theme = new F.Source(x => new F.Source.Handler(x, 'custom-stylesheets-changed', () => delay.revive()), false),
+            watch = new F.Source(x => new F.Source.Monitor(x, (...xs) => delay[$$].revive(xs[3] === Gio.FileMonitorEvent.CHANGES_DONE_HINT && [[false]])), false);
         return ret.set({
             $src: F.Source.tie(ret, {theme, watch, delay, load}),
             sync: (() => load.summon(this.night ? ret.dark : ret.light))[$].call(),
