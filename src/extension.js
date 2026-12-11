@@ -108,7 +108,7 @@ class UserThemeX extends F.Mortal {
                 Main.setThemeStylesheet(path);
                 Main.loadTheme();
             },
-            src = F.Source.tie(ret, new F.Source(x => this.active && x[$_](load), x => x && load()));
+            src = F.Source.tie(ret, new F.Source(x => this.active && x[$_](load), x => x && load(), false));
         this.$set.tie(ret, [
             [['dark', `${DARK}${K.SHELL}`], null, x => this.night && src.summon(x)],
             [['light', `${LIGHT}${K.SHELL}`], null, x => this.night || src.summon(x)],
